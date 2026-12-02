@@ -1,3 +1,11 @@
+zigbee2mqtt (2.14.3-wb102) stable; urgency=medium
+
+  * a Zigbee module in a slot that has stopped answering zigbee2mqtt is reset and zigbee2mqtt is
+    started again: the service runs it through a watchdog that every five minutes looks in the
+    journal for requests the module has left unanswered, three in a row
+
+ -- Ilya Tikhonyuk <ilya.tikhonyuk@wirenboard.com>  Mon, 30 Nov 2026 18:10:00 +0300
+
 zigbee2mqtt (2.14.3-wb101) stable; urgency=medium
 
   * the upgrade stops the service before it replaces the files: the running version no longer

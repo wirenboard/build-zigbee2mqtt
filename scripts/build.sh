@@ -182,6 +182,7 @@ pack_deb_with_fpm() {
         --deb-changelog debian/changelog \
         --vendor 'Wiren Board' \
         --depends "${dependency}" \
+        --depends python3-serial \
         --after-install package/after-install.sh \
         --before-install package/backup-z2m-data.sh \
         --before-upgrade "${before_upgrade}" \
@@ -190,7 +191,8 @@ pack_deb_with_fpm() {
         "${FPM_EXTRA[@]}" \
         "${SOURCES}"=/mnt/data/root \
         package/configuration.default.yaml=/usr/share/zigbee2mqtt/configuration.default.yaml \
-        package/setup-z2m-config.sh=/usr/lib/zigbee2mqtt/setup-z2m-config.sh
+        package/setup-z2m-config.sh=/usr/lib/zigbee2mqtt/setup-z2m-config.sh \
+        package/zigbee2mqtt_watchdog.py=/usr/lib/zigbee2mqtt/zigbee2mqtt_watchdog.py
 
     rm -f "${before_upgrade}"
     dpkg-name "${RESULT_DIR}/result.deb"
