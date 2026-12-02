@@ -209,8 +209,12 @@ it reads the journal of the service every five minutes. `SRSP - ... after 6000ms
 zigbee2mqtt reports a request the module has not answered: three of them in a row, with no message
 from a device in between, and the module is reset with the line `MOD<slot> RTS`, the way
 `wb-cc2652p-flasher` does, and zigbee2mqtt is started again. A single one has been seen on a
-working module under load. All this needs zigbee2mqtt to log to the console at the level `info`,
-as it does by default.
+working module under load. zigbee2mqtt that has exited by itself, as it does on a start with a
+silent module, is another matter: one such request since the last message from a device is enough
+for a reset then, and systemd starts the service again. While zigbee2mqtt runs, the count is acted
+on only after a message from a device has shown up in the journal, so this part needs zigbee2mqtt
+to log to the console at the level `info`, as it does by default. zigbee2mqtt that does not stop
+in two minutes before the reset is killed.
 
 The maintainer scripts
 ----------------------

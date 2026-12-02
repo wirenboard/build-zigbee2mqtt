@@ -15,13 +15,14 @@ import re
 import signal
 import subprocess  # nosec B404 - runs zigbee2mqtt, journalctl and the gpiod tools: fixed argv, no shell
 import sys
+import termios
 import time
-
-import serial
+from typing import Optional
 
 CONFIG_PATH = "data/configuration.yaml"
-CHECK_PERIOD_S = 300  # the module is reset at most once in five minutes
+CHECK_PERIOD_S = 300  # how often the journal of a running zigbee2mqtt is read
 HUNG_ERRORS = 3  # in a row. A single such error has been seen on a working module under load
+STOP_TIMEOUT_S = 120  # zigbee2mqtt is killed then. Above the 90 s systemd gives a service to stop
 NO_ANSWER = re.compile(r"SRSP - \w+ - \w+ after \d+ms")  # zigbee-herdsman znp.ts, a request left unanswered
 PUBLISHED = "MQTT publish: "  # how zigbee2mqtt logs what it sends to MQTT, a failed request included
 FROM_DEVICE = re.compile(r'"linkquality":\d')  # in what it publishes on a message from a device
@@ -31,12 +32,12 @@ BOOTLOADER_ACK = b"\x00\xcc"
 WARNING, NOTICE, DEBUG = 4, 5, 7
 
 
-def log(priority, text):
+def log(priority: int, text: str) -> None:
     """The journal takes the level as a "<N>" prefix"""
     print(f"<{priority}>zigbee2mqtt watchdog: {text}", flush=True)
 
 
-def module_slot(config):
+def module_slot(config: str) -> Optional[int]:
     """Slot of the module the configuration text names, None unless it is a zstack one in a slot"""
     block = re.search(r"^serial:.*\n((?:[ \t#].*\n?|\r?\n)*)", config, re.MULTILINE)
     lines = block.group(1) if block else ""
@@ -45,7 +46,7 @@ def module_slot(config):
     return int(slot.group(1)) if slot and keys.get("adapter") == "zstack" else None
 
 
-def unanswered_in_a_row(journal, count=0):
+def unanswered_in_a_row(journal: str, count: int = 0) -> int:
     """Requests the module has left unanswered since the last message from a device, at any log level.
 
     count is what the journal read before has given. A message from a device proves the module alive
@@ -59,7 +60,7 @@ def unanswered_in_a_row(journal, count=0):
     return count
 
 
-def read_journal(cursor):
+def read_journal(cursor: str) -> tuple[str, str]:
     """What the service has written after the cursor, and the cursor to go on from. No cursor, no lines"""
     position = f"--after-cursor={cursor}" if cursor else "--lines=1"
     shown = subprocess.run(  # nosec B603 - fixed argv, no shell
@@ -73,7 +74,7 @@ def read_journal(cursor):
     return (lines if cursor else ""), (new_cursor.strip() if found else cursor)
 
 
-def exited(process, seconds):
+def exited(process: subprocess.Popen, seconds: float) -> bool:
     try:
         process.wait(seconds)
     except subprocess.TimeoutExpired:
@@ -81,33 +82,43 @@ def exited(process, seconds):
     return True
 
 
-def module_hung(z2m, port):
+def module_hung(z2m: subprocess.Popen, port: str) -> bool:
     """Waits for zigbee2mqtt to exit or for the module to stop answering it, True for a module to reset"""
-    count, (_, cursor) = 0, read_journal("")  # only what this run of zigbee2mqtt writes
+    count, heard, (_, cursor) = 0, False, read_journal("")  # only what this run of zigbee2mqtt writes
     while not exited(z2m, CHECK_PERIOD_S):
         journal, cursor = read_journal(cursor)
         count = unanswered_in_a_row(journal, count)
-        log(DEBUG, f"{count} requests in a row left unanswered by the Zigbee module on {port}")
-        if count >= HUNG_ERRORS:
+        # A journal that shows no messages from devices cannot end a row: nothing is done by the count
+        heard = heard or bool(FROM_DEVICE.search(journal))
+        waiting = "" if heard else ", not acted on until a device is heard"
+        log(DEBUG, f"{count} requests in a row left unanswered by the Zigbee module on {port}{waiting}")
+        if heard and count >= HUNG_ERRORS:
             return True
     # On start zigbee2mqtt gives up after the first request the module has not answered
     return unanswered_in_a_row(read_journal(cursor)[0], count) > 0
 
 
-def stop(z2m):
+def stop(z2m: subprocess.Popen) -> None:
     """npm exits at once, node goes on closing the network and holds the port: the group is waited for"""
     os.killpg(z2m.pid, signal.SIGTERM)
-    z2m.wait()
+    deadline = time.monotonic() + STOP_TIMEOUT_S
     try:
         while True:
+            z2m.poll()  # npm left unreaped would keep the group in place
             os.killpg(z2m.pid, 0)
+            if time.monotonic() > deadline:
+                log(WARNING, f"zigbee2mqtt has not stopped in {STOP_TIMEOUT_S} s, killing it")
+                os.killpg(z2m.pid, signal.SIGKILL)
+                deadline = float("inf")
             time.sleep(1)
     except ProcessLookupError:
         pass
 
 
-def reset_module(slot, port):
+def reset_module(slot: int, port: str) -> None:
     """Pulses the RTS line as wb-cc2652p-flasher does, then has the ROM bootloader start the firmware"""
+    import serial  # pylint: disable=import-outside-toplevel # zigbee2mqtt starts with a broken pyserial too
+
     found = subprocess.run(  # nosec B603 - fixed argv, no shell
         ["/usr/bin/gpioinfo", f"MOD{slot} RTS"], capture_output=True, text=True, check=False
     ).stdout.split()
@@ -133,7 +144,7 @@ def reset_module(slot, port):
             log(WARNING, f"the bootloader of the Zigbee module on {port} did not answer after the pulse")
 
 
-def main():
+def main() -> int:
     try:
         with open(CONFIG_PATH, encoding="utf-8", errors="replace") as config:
             slot = module_slot(config.read())
@@ -155,7 +166,8 @@ def main():
                 reset_module(slot, port)
                 if not running:
                     return z2m.returncode
-            except OSError as error:  # the service must not fall because of the watchdog
+            # The service must not fall because of the watchdog. pyserial lets termios.error through
+            except (OSError, termios.error, ImportError) as error:
                 log(WARNING, f"cannot look after the Zigbee module on {port}: {error}")
                 return z2m.wait()
 

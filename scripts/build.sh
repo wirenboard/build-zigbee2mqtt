@@ -183,6 +183,7 @@ pack_deb_with_fpm() {
         --vendor 'Wiren Board' \
         --depends "${dependency}" \
         --depends python3-serial \
+        --depends gpiod \
         --after-install package/after-install.sh \
         --before-install package/backup-z2m-data.sh \
         --before-upgrade "${before_upgrade}" \

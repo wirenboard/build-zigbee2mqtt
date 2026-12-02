@@ -172,8 +172,8 @@ test_changelog_matches_version() {
 
 # The native modules are built for one ABI, so the package must not install on another major
 test_depends_on_expected_node() {
-    check "depends on the Node.js it was built with, and on pyserial for the watchdog" \
-          "$(expected_dependency), python3-serial" "$(deb_field Depends)"
+    check "depends on the Node.js it was built with, and on pyserial and the gpio tools for the watchdog" \
+          "$(expected_dependency), python3-serial, gpiod" "$(deb_field Depends)"
 }
 
 test_contents() {
@@ -386,6 +386,8 @@ test_watchdog_logic() {
     need_command python3 || return 0
     check "the unit starts the installed watchdog" "yes" "$(yes_no grep -q \
           '^ExecStart=.* /usr/lib/zigbee2mqtt/zigbee2mqtt_watchdog\.py$' /lib/systemd/system/zigbee2mqtt.service)"
+    check "the installed watchdog is the one in the repository" "yes" "$(yes_no cmp -s \
+          /usr/lib/zigbee2mqtt/zigbee2mqtt_watchdog.py "$(dirname "$0")/../package/zigbee2mqtt_watchdog.py")"
     check "the checks of the watchdog pass" "0" \
           "$(python3 "$(dirname "$0")/../tests/test_zigbee2mqtt_watchdog.py" >&2; echo $?)"
 }
