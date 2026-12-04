@@ -64,6 +64,8 @@ def test_module_hung() -> None:
     assert hung(PING, checks=0)
     assert hung(DEVICE, PING, checks=1)
     assert not hung(DEVICE, checks=0)
+    # Requests left unanswered while zigbee2mqtt ran do not reset a module it has exited for other reasons
+    assert not hung(DEVICE + PING + PING, "", checks=1)
 
 
 def run_main(config: str, hangs: object, running: bool = True) -> tuple[int, int, int, int]:

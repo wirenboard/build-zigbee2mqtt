@@ -95,7 +95,7 @@ def module_hung(z2m: subprocess.Popen, port: str) -> bool:
         if heard and count >= HUNG_ERRORS:
             return True
     # On start zigbee2mqtt gives up after the first request the module has not answered
-    return unanswered_in_a_row(read_journal(cursor)[0], count) > 0
+    return unanswered_in_a_row(read_journal(cursor)[0]) > 0
 
 
 def stop(z2m: subprocess.Popen) -> None:

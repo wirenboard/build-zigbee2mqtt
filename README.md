@@ -210,11 +210,13 @@ zigbee2mqtt reports a request the module has not answered: three of them in a ro
 from a device in between, and the module is reset with the line `MOD<slot> RTS`, the way
 `wb-cc2652p-flasher` does, and zigbee2mqtt is started again. A single one has been seen on a
 working module under load. zigbee2mqtt that has exited by itself, as it does on a start with a
-silent module, is another matter: one such request since the last message from a device is enough
-for a reset then, and systemd starts the service again. While zigbee2mqtt runs, the count is acted
-on only after a message from a device has shown up in the journal, so this part needs zigbee2mqtt
-to log to the console at the level `info`, as it does by default. zigbee2mqtt that does not stop
-in two minutes before the reset is killed.
+silent module, is another matter: one such request in what it has written since the journal was
+last read, with no message from a device after it, is enough for a reset then, and systemd starts
+the service again. Requests counted earlier do not matter here: zigbee2mqtt may have exited for
+another reason. While zigbee2mqtt runs, the count is acted on only after a message from a device
+has shown up in the journal, so this part needs zigbee2mqtt to log to the console at the level
+`info`, as it does by default. zigbee2mqtt that does not stop in two minutes before the reset is
+killed.
 
 The maintainer scripts
 ----------------------
