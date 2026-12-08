@@ -253,3 +253,10 @@ To check the package the build produced, on the same rootfs and the same Node.js
 $ WBDEV_TARGET=trixie-armhf WBDEV_BUILD_METHOD=qemuchroot wbdev chroot \
       env BUILD_AND_REQUIRE_NODEJS=24 scripts/test-deb.sh ./result
 ```
+
+Licence
+-------
+
+`LICENSE` (MIT) covers the build scripts and the package files of this repository. zigbee2mqtt
+itself is GPL-3.0 ([Koenkk/zigbee2mqtt](https://github.com/Koenkk/zigbee2mqtt)), and its
+dependencies keep their own licences; their texts travel in the package.
